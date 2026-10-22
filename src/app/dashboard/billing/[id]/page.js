@@ -413,8 +413,8 @@ export default function InvoiceDetailPage() {
                 alignItems: 'center', 
                 justifyContent: 'center', 
                 flexShrink: 0,
-                background: '#0a0a0c',
-                padding: '0.6rem 1.2rem',
+                background: 'transparent',
+                padding: '0.2rem 0.5rem',
                 borderRadius: '6px'
               }}>
                 <img src="/logo-hemiolia-dark.png" alt="Hemiòlia Logo" className="emissor-logo" style={{ maxHeight: '145px', maxWidth: '240px', objectFit: 'contain' }} />

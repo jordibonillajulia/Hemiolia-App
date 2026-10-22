@@ -548,9 +548,9 @@ export default function LedgersPage() {
     }
   };
 
-  const resetForm = () => {
-    // If we were creating a new record and scanned a file, but are cancelling the form, clean up the file
-    if (!editingId && scannedFilePath && scannedFilePath.startsWith('http')) {
+  const resetForm = (isCancelled = false) => {
+    // If we were creating a new record and scanned a file, and are explicitly cancelling the form, clean up the file
+    if (isCancelled === true && !editingId && scannedFilePath && scannedFilePath.startsWith('http')) {
       const fileRef = ref(storage, scannedFilePath);
       deleteObject(fileRef).catch(err => console.error("Error deleting cancelled file:", err));
     }
@@ -724,7 +724,10 @@ export default function LedgersPage() {
             </button>
           )}
           {isAdmin && (
-            <button className="btn btn-primary" onClick={() => setIsFormOpen(!isFormOpen)}>
+            <button className="btn btn-primary" onClick={() => {
+              if (isFormOpen) resetForm(true);
+              else setIsFormOpen(true);
+            }}>
               {isFormOpen ? 'Cancel·lar' : '+ Afegir Registre'}
             </button>
           )}
@@ -965,7 +968,7 @@ export default function LedgersPage() {
               <button type="submit" className="btn btn-primary" style={{ flex: '1 1 200px' }}>
                 {editingId ? 'Guardar Canvis' : 'Afegir al Llibre de Registre'}
               </button>
-              <button type="button" className="btn btn-glass" onClick={resetForm} style={{ flex: '1 1 100px' }}>
+              <button type="button" className="btn btn-glass" onClick={() => resetForm(true)} style={{ flex: '1 1 100px' }}>
                 Cancel·lar
               </button>
             </div>

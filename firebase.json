@@ -15,6 +15,18 @@
   },
   "apphosting": {
     "backendId": "hemiolia-app-backend",
-    "rootDir": "/"
+    "rootDir": "/",
+    "ignore": [
+      "node_modules",
+      ".git",
+      ".next",
+      "venv_qr",
+      "scratch",
+      "HEMIOLIA.app",
+      "certs/google-service-account.json",
+      "firebase-debug.log",
+      "firebase-debug.*.log"
+    ],
+    "alwaysDeployFromSource": true
   }
 }
