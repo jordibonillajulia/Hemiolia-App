@@ -204,6 +204,7 @@ async function syncGig(gigId) {
   }
 
   const eventResource = {
+    status: 'confirmed',
     summary: title,
     location,
     description,
@@ -221,25 +222,29 @@ async function syncGig(gigId) {
 
   try {
     if (gig.calendarEventId) {
-      // Update existing event
-      await calendar.events.update({
-        calendarId: CALENDAR_ID,
-        eventId: gig.calendarEventId,
-        resource: eventResource
-      });
-      console.log(`✅ Google Calendar: Updated event ${gig.calendarEventId} for gig ${gigId}.`);
-      return { status: 'updated', eventId: gig.calendarEventId };
-    } else {
-      // Create new event
-      const res = await calendar.events.insert({
-        calendarId: CALENDAR_ID,
-        resource: eventResource
-      });
-      const eventId = res.data.id;
-      await docRef.update({ calendarEventId: eventId });
-      console.log(`✅ Google Calendar: Created event ${eventId} for gig ${gigId}.`);
-      return { status: 'created', eventId };
+      try {
+        // Update existing event
+        await calendar.events.update({
+          calendarId: CALENDAR_ID,
+          eventId: gig.calendarEventId,
+          resource: eventResource
+        });
+        console.log(`✅ Google Calendar: Updated event ${gig.calendarEventId} for gig ${gigId}.`);
+        return { status: 'updated', eventId: gig.calendarEventId };
+      } catch (updateErr) {
+        console.warn(`⚠️ Google Calendar: Failed to update event ${gig.calendarEventId} for gig ${gigId} (${updateErr.message}). Recreating event...`);
+      }
     }
+
+    // Create new event (or recreate if previous eventId was not found in Google Calendar)
+    const res = await calendar.events.insert({
+      calendarId: CALENDAR_ID,
+      resource: eventResource
+    });
+    const eventId = res.data.id;
+    await docRef.update({ calendarEventId: eventId });
+    console.log(`✅ Google Calendar: Created event ${eventId} for gig ${gigId}.`);
+    return { status: 'created', eventId };
   } catch (error) {
     console.error(`❌ Google Calendar Error syncing gig ${gigId}:`, error.message);
     return { status: 'error', message: error.message };
@@ -326,6 +331,7 @@ async function syncReminder(contactId) {
   };
 
   const eventResource = {
+    status: 'confirmed',
     summary: title,
     location,
     description,
@@ -342,25 +348,29 @@ async function syncReminder(contactId) {
 
   try {
     if (contact.calendarEventId) {
-      // Update existing event
-      await calendar.events.update({
-        calendarId: CALENDAR_ID,
-        eventId: contact.calendarEventId,
-        resource: eventResource
-      });
-      console.log(`✅ Google Calendar: Updated reminder event ${contact.calendarEventId} for contact ${contactId}.`);
-      return { status: 'updated', eventId: contact.calendarEventId };
-    } else {
-      // Create new event
-      const res = await calendar.events.insert({
-        calendarId: CALENDAR_ID,
-        resource: eventResource
-      });
-      const eventId = res.data.id;
-      await docRef.update({ calendarEventId: eventId });
-      console.log(`✅ Google Calendar: Created reminder event ${eventId} for contact ${contactId}.`);
-      return { status: 'created', eventId };
+      try {
+        // Update existing event
+        await calendar.events.update({
+          calendarId: CALENDAR_ID,
+          eventId: contact.calendarEventId,
+          resource: eventResource
+        });
+        console.log(`✅ Google Calendar: Updated reminder event ${contact.calendarEventId} for contact ${contactId}.`);
+        return { status: 'updated', eventId: contact.calendarEventId };
+      } catch (updateErr) {
+        console.warn(`⚠️ Google Calendar: Failed to update reminder event ${contact.calendarEventId} for contact ${contactId} (${updateErr.message}). Recreating event...`);
+      }
     }
+
+    // Create new event (or recreate if previous eventId was not found in Google Calendar)
+    const res = await calendar.events.insert({
+      calendarId: CALENDAR_ID,
+      resource: eventResource
+    });
+    const eventId = res.data.id;
+    await docRef.update({ calendarEventId: eventId });
+    console.log(`✅ Google Calendar: Created reminder event ${eventId} for contact ${contactId}.`);
+    return { status: 'created', eventId };
   } catch (error) {
     console.error(`❌ Google Calendar Error syncing reminder for contact ${contactId}:`, error.message);
     return { status: 'error', message: error.message };

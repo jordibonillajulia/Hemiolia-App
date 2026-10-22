@@ -385,9 +385,9 @@ export default function LedgersPage() {
       setInvoiceNumber(resData.data.invoiceNumber || '');
       setNif(resData.data.supplierNif || '');
       setName(resData.data.supplierName || '');
-      setBase((resData.data.base || 0).toString());
-      setVatPercent((resData.data.vatPercent !== undefined ? resData.data.vatPercent : 21).toString());
-      setIrpfPercent((resData.data.irpfPercent !== undefined ? resData.data.irpfPercent : 0).toString());
+      setBase((resData.data.base ?? 0).toString());
+      setVatPercent((resData.data.vatPercent ?? 21).toString());
+      setIrpfPercent((resData.data.irpfPercent ?? 0).toString());
       setConcept(resData.data.expenseConcept || 'G08');
 
       // Upload file to Firebase Storage
@@ -424,7 +424,7 @@ export default function LedgersPage() {
 
   // Handle Form Submit (Add / Edit)
 
-  const handleSaveManual = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const dataToSave = {
       owner,
