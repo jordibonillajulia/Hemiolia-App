@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { signFacturaeXML } from '../../../../../lib/facturaeSigner';
-import fs from 'fs';
-import path from 'path';
 import { verifySessionOrToken } from '@/lib/serverAuth';
+import { getIssuerCertificate } from '@/lib/certsHelper';
 
 export async function POST(req) {
   try {
@@ -18,31 +17,7 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Missing xmlString or issuerNif' }, { status: 400 });
     }
 
-    let p12FileName = '';
-    let certPassword = '';
-
-    // Choose the certificate based on the issuer's NIF
-    if (issuerNif === '40936132L') {
-      p12FileName = 'BONILLA_JULIA_JORDI___40936132L.p12';
-      certPassword = process.env.CERT_PASSWORD_JORDI || '';
-    } else if (issuerNif === '78582484V') {
-      p12FileName = 'MARTI_FANDOS_PAULA___78582484V.p12';
-      certPassword = process.env.CERT_PASSWORD_PAULA || '';
-    } else {
-      return NextResponse.json({ error: 'Certificat no trobat per a aquest NIF emissor.' }, { status: 404 });
-    }
-
-    if (!certPassword) {
-      return NextResponse.json({ error: 'No s\'ha configurat la contrasenya del certificat a .env.local' }, { status: 500 });
-    }
-
-    const certPath = path.join(process.cwd(), 'certs', p12FileName);
-    
-    if (!fs.existsSync(certPath)) {
-      return NextResponse.json({ error: `No s'ha trobat l'arxiu del certificat a ${certPath}` }, { status: 500 });
-    }
-
-    const p12Buffer = fs.readFileSync(certPath);
+    const { p12Buffer, password: certPassword } = getIssuerCertificate(issuerNif);
 
     const signedXml = await signFacturaeXML(xmlString, p12Buffer, certPassword);
 

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
 import https from 'https';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { getSpainTodayStr } from '@/lib/firestoreUtils';
 import { computeRegistroAlta } from '@kreyo/verifactu-hash-calculator';
 import { verifySessionOrToken } from '@/lib/serverAuth';
+import { getIssuerCertificate } from '@/lib/certsHelper';
 
 function formatDateToAEAT(dateStr) {
   // input is YYYY-MM-DD
@@ -118,43 +117,15 @@ export async function POST(request) {
     }
 
     // 2. Determinar emissor i configurar certificat digital
-    const certConfigs = {
-      JB: {
-        filename: 'BONILLA_JULIA_JORDI___40936132L.p12',
-        password: process.env.CERT_PASSWORD_JORDI || 'Garret1n',
-        name: 'Jordi Bonilla Julià'
-      },
-      PM: {
-        filename: 'MARTI_FANDOS_PAULA___78582484V.p12',
-        password: process.env.CERT_PASSWORD_PAULA || '=na&Pau1a',
-        name: 'Paula Martí Fandos'
-      }
-    };
-
-    const config = certConfigs[invoice.issuerId];
-    if (!config) {
-      return NextResponse.json({ error: `Emissor '${invoice.issuerId}' no configurat.` }, { status: 400 });
-    }
-
-    // Local cert path first, then external disk fallback
-    let certPath = path.join(process.cwd(), 'certs', config.filename);
-    if (!fs.existsSync(certPath)) {
-      certPath = path.join('/Volumes/ARXIUS/jordibonilla/Documents Jordi Bonilla/PERSONAL/DOCUMENTS/CERTIFICATS DIGITALS', config.filename);
-    }
-    if (!fs.existsSync(certPath)) {
-      return NextResponse.json({ 
-        error: `No s'ha pogut trobar el certificat digital de ${config.name} a la ruta externa. Si us plau, comprova que el disc extern /Volumes/ARXIUS estigui connectat.`,
-        path: certPath
-      }, { status: 500 });
-    }
-
+    let config;
     let p12Buffer;
     try {
-      p12Buffer = fs.readFileSync(certPath);
-    } catch (readErr) {
-      return NextResponse.json({ 
-        error: `Error en llegir el fitxer del certificat a la ruta: ${certPath}`,
-        details: readErr.message
+      const certInfo = getIssuerCertificate(invoice.issuerId);
+      config = certInfo;
+      p12Buffer = certInfo.p12Buffer;
+    } catch (certErr) {
+      return NextResponse.json({
+        error: certErr.message
       }, { status: 500 });
     }
 

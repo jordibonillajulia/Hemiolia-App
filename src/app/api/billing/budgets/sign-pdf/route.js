@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import { pdflibAddPlaceholder } from '@signpdf/placeholder-pdf-lib';
 import signpdf from '@signpdf/signpdf';
 import { P12Signer } from '@signpdf/signer-p12';
 import { verifySessionOrToken } from '@/lib/serverAuth';
+import { getIssuerCertificate } from '@/lib/certsHelper';
 
 export async function POST(req) {
   try {
@@ -21,29 +20,7 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Missing pdfBase64 or issuerNif' }, { status: 400 });
     }
 
-    let p12FileName = '';
-    let certPassword = '';
-
-    // Choose the certificate based on the issuer's NIF
-    if (issuerNif === '40936132L') {
-      p12FileName = 'BONILLA_JULIA_JORDI___40936132L.p12';
-      certPassword = process.env.CERT_PASSWORD_JORDI || '';
-    } else if (issuerNif === '78582484V') {
-      p12FileName = 'MARTI_FANDOS_PAULA___78582484V.p12';
-      certPassword = process.env.CERT_PASSWORD_PAULA || '';
-    } else {
-      return NextResponse.json({ error: 'Certificat no trobat per a aquest NIF emissor.' }, { status: 404 });
-    }
-
-    if (!certPassword) {
-      return NextResponse.json({ error: 'No s\'ha configurat la contrasenya del certificat a .env.local' }, { status: 500 });
-    }
-
-    const certPath = path.join(process.cwd(), 'certs', p12FileName);
-    
-    if (!fs.existsSync(certPath)) {
-      return NextResponse.json({ error: `No s'ha trobat l'arxiu del certificat a ${certPath}` }, { status: 500 });
-    }
+    const { p12Buffer, password: certPassword } = getIssuerCertificate(issuerNif);
 
     // Convert PDF from Base64 to Buffer
     const pdfBuffer = Buffer.from(pdfBase64, 'base64');
@@ -63,9 +40,6 @@ export async function POST(req) {
 
     // Save PDF Document with placeholder
     const pdfWithPlaceholder = await pdfDoc.save({ useObjectStreams: false });
-
-    // Load P12 Certificate
-    const p12Buffer = fs.readFileSync(certPath);
 
     // Initialize signer
     const signer = new P12Signer(p12Buffer, { passphrase: certPassword });

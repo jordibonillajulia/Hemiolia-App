@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
 import forge from 'node-forge';
 import { verifySessionOrToken } from '@/lib/serverAuth';
+import { getIssuerCertificate } from '@/lib/certsHelper';
 
 export async function GET(request) {
   // Verify authorization (only admins are allowed to test certificates)
@@ -18,35 +17,9 @@ export async function GET(request) {
     return NextResponse.json({ error: "S'ha d'especificar un emissor vàlid ('JB' o 'PM') a la query (?issuer=...)" }, { status: 400 });
   }
 
-  // Configuració de rutes i contrasenyes
-  const certsDir = '/Volumes/ARXIUS/jordibonilla/Documents Jordi Bonilla/PERSONAL/DOCUMENTS/CERTIFICATS DIGITALS';
-  
-  const certConfigs = {
-    JB: {
-      filename: 'BONILLA_JULIA_JORDI___40936132L.p12',
-      password: 'Garret1n',
-      name: 'Jordi Bonilla Julià'
-    },
-    PM: {
-      filename: 'MARTI_FANDOS_PAULA___78582484V.p12',
-      password: '=na&Pau1a',
-      name: 'Paula Martí Fandos'
-    }
-  };
-
-  const config = certConfigs[issuer];
-  const filePath = path.join(certsDir, config.filename);
-
   try {
-    if (!fs.existsSync(filePath)) {
-      return NextResponse.json({ 
-        error: `No s'ha trobat el fitxer de certificat a la ruta especificada.`, 
-        path: filePath 
-      }, { status: 404 });
-    }
-
-    // Llegir fitxer .p12
-    const p12Buffer = fs.readFileSync(filePath);
+    const config = getIssuerCertificate(issuer);
+    const p12Buffer = config.p12Buffer;
     const p12Asn1 = forge.asn1.fromDer(p12Buffer.toString('binary'), false);
     
     // Intentar desxifrar amb la contrasenya proveïda
