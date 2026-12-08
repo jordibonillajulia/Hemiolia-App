@@ -5,6 +5,7 @@ import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../lib/AuthContext';
+import { LOGO_HEMIOLIA_LIGHT } from '../lib/logos';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -55,7 +56,7 @@ export default function LoginPage() {
         borderRight: '1px solid var(--color-border)'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-          <img src="/logo-hemiolia-light.png" alt="Hemiòlia Logo" style={{ maxHeight: '170px', objectFit: 'contain' }} />
+          <img src={LOGO_HEMIOLIA_LIGHT} alt="Hemiòlia Logo" style={{ maxHeight: '170px', objectFit: 'contain' }} />
           <span style={{ fontSize: '2.65rem', fontWeight: 'bold', color: 'var(--color-accent)', letterSpacing: '1px', marginTop: '10px' }}>App</span>
         </div>
         <div style={{ maxWidth: '520px' }}>
@@ -98,7 +99,7 @@ export default function LoginPage() {
         <div className="glass-panel animate-fade-in-up" style={{ maxWidth: '400px', width: '100%', padding: '2.5rem' }}>
           <div className="text-center" style={{ marginBottom: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: 'center' }}>
-              <img src="/logo-hemiolia-light.png" alt="Hemiòlia Logo" style={{ maxHeight: '80px', width: 'auto', objectFit: 'contain' }} />
+              <img src={LOGO_HEMIOLIA_LIGHT} alt="Hemiòlia Logo" style={{ maxHeight: '80px', width: 'auto', objectFit: 'contain' }} />
               <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--color-accent)', letterSpacing: '0.5px', marginTop: '4px' }}>App</span>
             </div>
           </div>

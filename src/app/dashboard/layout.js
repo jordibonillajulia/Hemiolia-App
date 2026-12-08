@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import Link from 'next/link';
+import { LOGO_HEMIOLIA_LIGHT } from '../../lib/logos';
 
 export default function DashboardLayout({ children }) {
   const { user, loading, isAdmin, isCrm } = useAuth();
@@ -60,7 +61,7 @@ export default function DashboardLayout({ children }) {
         background: 'rgba(10, 10, 12, 0.8)'
       }}>
         <Link href="/dashboard" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <img src="/logo-hemiolia-light.png" alt="Hemiòlia Logo" style={{ maxHeight: '80px', width: 'auto', objectFit: 'contain' }} />
+          <img src={LOGO_HEMIOLIA_LIGHT} alt="Hemiòlia Logo" style={{ maxHeight: '80px', width: 'auto', objectFit: 'contain' }} />
           <span style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--color-accent)', letterSpacing: '0.5px', marginTop: '4px' }}>App</span>
         </Link>
         <button 

@@ -6,6 +6,7 @@ import { useAuth } from '../../../../../lib/AuthContext';
 import { getBudgetById, deleteBudget, formatClientName } from '../../../../../lib/firestoreUtils';
 import Link from 'next/link';
 import { auth } from '../../../../../lib/firebase';
+import { LOGO_HEMIOLIA_DARK } from '../../../../../lib/logos';
 
 export default function BudgetDetailPage() {
   const params = useParams();
@@ -400,7 +401,7 @@ export default function BudgetDetailPage() {
                 padding: '0.2rem 0.5rem',
                 borderRadius: '6px'
               }}>
-                <img src="/logo-hemiolia-dark.png" alt="Hemiòlia Logo" className="emissor-logo" style={{ maxHeight: '145px', maxWidth: '240px', objectFit: 'contain' }} />
+                <img src={LOGO_HEMIOLIA_DARK} alt="Hemiòlia Logo" className="emissor-logo" style={{ maxHeight: '145px', maxWidth: '240px', objectFit: 'contain' }} />
               </div>
             </div>
           </div>

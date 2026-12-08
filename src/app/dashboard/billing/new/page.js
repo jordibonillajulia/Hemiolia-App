@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect } from 'react';
 import { useAuth } from '../../../../lib/AuthContext';
-import { addInvoice, getBillingClients, getBillingProducts, getNextInvoiceNumber, getInvoiceById, updateInvoice, formatDisplayInvoiceNumber, getBudgetById, updateBudget, getInvoices, formatClientName, getSpainTodayStr } from '../../../../lib/firestoreUtils';
+import { addInvoice, getBillingClients, getBillingProducts, getNextInvoiceNumber, getInvoiceById, updateInvoice, formatDisplayInvoiceNumber, getBudgetById, updateBudget, getInvoices, formatClientName, getSpainTodayStr, validateInvoiceNumbering } from '../../../../lib/firestoreUtils';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -72,6 +72,7 @@ function NewInvoiceForm() {
   const [rectifiedInvoiceDate, setRectifiedInvoiceDate] = useState('');
 
   const [invoicesList, setInvoicesList] = useState([]);
+  const [originalInvoice, setOriginalInvoice] = useState(null);
   const [selectedOriginalInvoiceId, setSelectedOriginalInvoiceId] = useState('');
   const [isManualOriginalInvoice, setIsManualOriginalInvoice] = useState(false);
   const [hasResolvedOriginalInvoice, setHasResolvedOriginalInvoice] = useState(false);
@@ -93,6 +94,7 @@ function NewInvoiceForm() {
               router.push('/dashboard/billing');
               return;
             }
+            setOriginalInvoice(inv);
             setIssuerId(inv.issuerId);
             setDate(inv.date);
             setOperationDate(inv.operationDate || inv.date);
@@ -133,13 +135,24 @@ function NewInvoiceForm() {
   }, [user, editId, searchParams, router]);
 
   useEffect(() => {
-    if (issuerId && date && !editId) {
-      // Fetch next invoice number whenever issuer or invoice type changes, ONLY if not editing
+    if (!issuerId || !date) return;
+    if (editId) {
+      if (originalInvoice) {
+        const origTipo = originalInvoice.tipoFactura || 'F1';
+        if (issuerId === originalInvoice.issuerId && tipoFactura === origTipo) {
+          setInvoiceNumber(originalInvoice.invoiceNumber);
+        } else {
+          getNextInvoiceNumber(issuerId, tipoFactura).then(num => {
+            setInvoiceNumber(num);
+          });
+        }
+      }
+    } else {
       getNextInvoiceNumber(issuerId, tipoFactura).then(num => {
         setInvoiceNumber(num);
       });
     }
-  }, [issuerId, date, tipoFactura, editId]);
+  }, [issuerId, date, tipoFactura, editId, originalInvoice]);
 
   // Auto-Select Resolver Effect to map stored rectifiedInvoiceNumber to selectedOriginalInvoiceId
   useEffect(() => {
@@ -287,12 +300,40 @@ function NewInvoiceForm() {
     const issuer = ISSUERS.find(i => i.id === issuerId);
     
     try {
+      // Comprovació en fresc contra Firestore per impedir salts o duplicats de numeració
+      const freshInvoices = await getInvoices();
+      setInvoicesList(freshInvoices);
+
+      let freshEditingInvoice = originalInvoice;
+      if (editId) {
+        const inv = freshInvoices.find(i => i.id === editId) || await getInvoiceById(editId);
+        if (inv && inv.status === 'Enviada') {
+          alert('No es pot editar una factura que ja ha estat enviada a l\'AEAT.');
+          router.push('/dashboard/billing');
+          return;
+        }
+        freshEditingInvoice = inv || originalInvoice;
+      }
+
+      const numberingCheck = validateInvoiceNumbering({
+        invoices: freshInvoices,
+        issuerId,
+        invoiceNumber: invoiceNumber.trim(),
+        tipoFactura,
+        editingInvoice: freshEditingInvoice
+      });
+
+      if (!numberingCheck.valid) {
+        alert(`⚠️ Numeració no vàlida:\n\n${numberingCheck.error}`);
+        return;
+      }
+
       const dataToSave = {
         issuerId,
         issuerData: issuer,
         date,
         operationDate,
-        invoiceNumber,
+        invoiceNumber: invoiceNumber.trim(),
         clientId: clientData.id,
         clientName: formatClientName(clientData.name),
         clientNif: clientData.nif,
@@ -315,12 +356,6 @@ function NewInvoiceForm() {
 
       let targetId = editId;
       if (editId) {
-        const inv = await getInvoiceById(editId);
-        if (inv && inv.status === 'Enviada') {
-          alert('No es pot editar una factura que ja ha estat enviada a l\'AEAT.');
-          router.push('/dashboard/billing');
-          return;
-        }
         await updateInvoice(editId, dataToSave);
       } else {
         const docRef = await addInvoice(dataToSave);
@@ -363,6 +398,16 @@ function NewInvoiceForm() {
   };
 
   const totals = calculateTotals();
+
+  const numberingCheck = invoiceNumber
+    ? validateInvoiceNumbering({
+        invoices: invoicesList,
+        issuerId,
+        invoiceNumber,
+        tipoFactura,
+        editingInvoice: originalInvoice
+      })
+    : { valid: true, error: null, warning: null, expectedNextNumber: null, pendingEarlier: [] };
 
   if (loading || !user) return <div className="container mt-xl text-center">Carregant...</div>;
 
@@ -433,11 +478,38 @@ function NewInvoiceForm() {
             </div>
             <div className="input-group">
               <label>Nº Factura</label>
-              <input type="text" className="input-field" value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} required />
+              <input
+                type="text"
+                className="input-field"
+                value={invoiceNumber}
+                onChange={e => setInvoiceNumber(e.target.value)}
+                style={!numberingCheck.valid ? { borderColor: '#ff6b6b' } : undefined}
+                required
+              />
               {invoiceNumber && (
                 <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem', display: 'block' }}>
                   Previsualització visual: <strong style={{ color: 'var(--color-accent)' }}>{formatDisplayInvoiceNumber(invoiceNumber, issuerId)}</strong>
                 </span>
+              )}
+              {!numberingCheck.valid && numberingCheck.error && (
+                <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-sm)', background: 'rgba(255, 107, 107, 0.12)', border: '1px solid rgba(255, 107, 107, 0.45)', color: '#ff8787', fontSize: '0.8rem', lineHeight: '1.35' }}>
+                  <div><strong>⚠️ {numberingCheck.error}</strong></div>
+                  {numberingCheck.expectedNextNumber && (
+                    <button
+                      type="button"
+                      className="btn btn-glass"
+                      onClick={() => setInvoiceNumber(numberingCheck.expectedNextNumber)}
+                      style={{ marginTop: '0.4rem', padding: '0.25rem 0.6rem', fontSize: '0.75rem', color: 'var(--color-accent)', borderColor: 'var(--color-accent)' }}
+                    >
+                      Corregir a {formatDisplayInvoiceNumber(numberingCheck.expectedNextNumber, issuerId)}
+                    </button>
+                  )}
+                </div>
+              )}
+              {numberingCheck.valid && numberingCheck.warning && (
+                <div style={{ marginTop: '0.5rem', padding: '0.5rem 0.7rem', borderRadius: 'var(--radius-sm)', background: 'rgba(241, 196, 15, 0.1)', border: '1px solid rgba(241, 196, 15, 0.35)', color: '#f1c40f', fontSize: '0.78rem', lineHeight: '1.35' }}>
+                  ℹ️ {numberingCheck.warning}
+                </div>
               )}
             </div>
           </div>
@@ -683,7 +755,7 @@ function NewInvoiceForm() {
           </div>
 
           <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1, padding: '1rem', fontSize: '1.1rem' }} disabled={isSaving}>
+            <button type="submit" className="btn btn-primary" style={{ flex: 1, padding: '1rem', fontSize: '1.1rem' }} disabled={isSaving || !numberingCheck.valid}>
               {isSaving ? 'Guardant Factura...' : (editId ? 'Guardar Canvis de la Factura' : 'Guardar Factura (Pendent d\'Enviament)')}
             </button>
           </div>

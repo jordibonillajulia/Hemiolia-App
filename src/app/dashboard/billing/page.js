@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../../lib/AuthContext';
-import { getInvoices, deleteInvoice, formatDisplayInvoiceNumber, getBillingClients, formatClientName } from '../../../lib/firestoreUtils';
+import { getInvoices, deleteInvoice, deleteInvoiceAndRenumber, analyzeInvoiceDeletion, formatDisplayInvoiceNumber, getBillingClients, formatClientName } from '../../../lib/firestoreUtils';
 import Link from 'next/link';
 import Papa from 'papaparse';
 import { normalizeText } from '../../../lib/utils';
@@ -122,17 +122,56 @@ export default function BillingPage() {
   });
 
   const handleDelete = async (id, invoiceNumber) => {
-    const inv = invoices.find(i => i.id === id);
+    const freshInvoices = await getInvoices();
+    const inv = freshInvoices.find(i => i.id === id) || invoices.find(i => i.id === id);
     if (inv && inv.status === 'Enviada') {
       alert('No es pot esborrar una factura que ja ha estat enviada a l\'AEAT.');
       return;
     }
-    const displayNum = formatDisplayInvoiceNumber(invoiceNumber, inv?.issuerId);
-    if (confirm(`Estàs segur que vols esborrar la factura ${displayNum}? Aquesta acció no es pot desfer.`)) {
-      await deleteInvoice(id);
-      getInvoices().then(data => {
-        setInvoices(data);
-      });
+
+    const displayNum = formatDisplayInvoiceNumber(inv?.invoiceNumber || invoiceNumber, inv?.issuerId);
+    const analysis = analyzeInvoiceDeletion(freshInvoices, inv);
+
+    if (analysis.canDeleteCleanly) {
+      if (confirm(`Estàs segur que vols esborrar la factura ${displayNum}? Aquesta acció no es pot desfer.`)) {
+        await deleteInvoice(id);
+        const updated = await getInvoices();
+        setInvoices(updated);
+      }
+      return;
+    }
+
+    if (analysis.higherSentInvoices.length > 0) {
+      const sentList = analysis.higherSentInvoices
+        .map(i => formatDisplayInvoiceNumber(i.invoiceNumber, i.issuerId))
+        .join(', ');
+      const msg =
+        `⚠️ ATENCIÓ — RISC DE SALT DE NUMERACIÓ PERMANENT!\n\n` +
+        `Ja existeixen factures posteriors enviades a l'AEAT (${sentList}), que NO es poden renumerar.\n` +
+        `Si esborres l'esborrany ${displayNum}, quedarà un forat permanent a la numeració.\n\n` +
+        `Estàs segur que vols esborrar ${displayNum} igualment?`;
+      if (confirm(msg)) {
+        await deleteInvoice(id);
+        const updated = await getInvoices();
+        setInvoices(updated);
+      }
+      return;
+    }
+
+    if (analysis.renumberPlan.length > 0) {
+      const changesPreview = analysis.renumberPlan
+        .map(step => `• ${formatDisplayInvoiceNumber(step.oldNumber, step.issuerId)} → ${formatDisplayInvoiceNumber(step.newNumber, step.issuerId)}`)
+        .join('\n');
+      const msg =
+        `⚠️ PROTECCIÓ CONTRA SALTS DE NUMERACIÓ\n\n` +
+        `Si esborres ${displayNum} sense més, quedaria un salt respecte a les factures pendents posteriors.\n\n` +
+        `Si continues, s'esborrarà ${displayNum} i es renumeraran automàticament les factures pendents següents per mantenir la sèrie correlativa:\n${changesPreview}\n\n` +
+        `Vols esborrar-la i aplicar aquesta renumeració?`;
+      if (confirm(msg)) {
+        await deleteInvoiceAndRenumber(id, analysis.renumberPlan);
+        const updated = await getInvoices();
+        setInvoices(updated);
+      }
     }
   };
 

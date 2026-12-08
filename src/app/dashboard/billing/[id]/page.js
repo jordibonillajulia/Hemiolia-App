@@ -3,10 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../../../lib/AuthContext';
-import { getInvoiceById, updateInvoiceStatus, formatDisplayInvoiceNumber, formatClientName } from '../../../../lib/firestoreUtils';
+import { getInvoiceById, getInvoices, updateInvoiceStatus, formatDisplayInvoiceNumber, formatClientName, findEarlierPendingInvoices } from '../../../../lib/firestoreUtils';
 import Link from 'next/link';
 import { generateFacturaeXML } from '../../../../lib/facturaeGenerator';
 import { auth } from '../../../../lib/firebase';
+import { LOGO_HEMIOLIA_DARK } from '../../../../lib/logos';
 
 export default function InvoiceDetailPage() {
   const params = useParams();
@@ -14,17 +15,40 @@ export default function InvoiceDetailPage() {
   const { user, loading, isAdmin } = useAuth();
   
   const [invoice, setInvoice] = useState(null);
+  const [earlierPending, setEarlierPending] = useState([]);
   const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     if (user && invoiceId) {
-      getInvoiceById(invoiceId).then(inv => {
+      Promise.all([getInvoiceById(invoiceId), getInvoices()]).then(([inv, allInvs]) => {
         setInvoice(inv);
+        if (inv && inv.status !== 'Enviada') {
+          setEarlierPending(findEarlierPendingInvoices(allInvs, inv));
+        } else {
+          setEarlierPending([]);
+        }
       });
     }
   }, [user, invoiceId]);
 
   const handleSendToVeriFactu = async (isProd = false) => {
+    if (isProd && invoice) {
+      const freshInvoices = await getInvoices();
+      const pendingBefore = findEarlierPendingInvoices(freshInvoices, invoice);
+      setEarlierPending(pendingBefore);
+      if (pendingBefore.length > 0) {
+        const pendingList = pendingBefore
+          .map(inv => formatDisplayInvoiceNumber(inv.invoiceNumber, inv.issuerId))
+          .join(', ');
+        alert(
+          `⛔ No es pot enviar la factura ${formatDisplayInvoiceNumber(invoice.invoiceNumber, invoice.issuerId)} a l'AEAT Real.\n\n` +
+          `Hi ha factures anteriors encara pendents d'enviar: ${pendingList}.\n\n` +
+          `Per evitar salts de numeració i problemes d'ordre cronològic a VeriFactu, envia o elimina primer les factures pendents anteriors.`
+        );
+        return;
+      }
+    }
+
     const confirmMsg = isProd 
       ? 'Estàs segur que vols enviar aquesta factura REAL a Hisenda (AEAT)? Un cop enviada, quedarà registrada oficialment, serà de caràcter definitiu i no es pobrà modificar ni esborrar.'
       : 'Estàs segur que vols enviar aquesta factura en mode de PROVA a Hisenda (AEAT)? Aquest és un entorn de proves i no té validesa legal.';
@@ -417,7 +441,7 @@ export default function InvoiceDetailPage() {
                 padding: '0.2rem 0.5rem',
                 borderRadius: '6px'
               }}>
-                <img src="/logo-hemiolia-dark.png" alt="Hemiòlia Logo" className="emissor-logo" style={{ maxHeight: '145px', maxWidth: '240px', objectFit: 'contain' }} />
+                <img src={LOGO_HEMIOLIA_DARK} alt="Hemiòlia Logo" className="emissor-logo" style={{ maxHeight: '145px', maxWidth: '240px', objectFit: 'contain' }} />
               </div>
             </div>
           </div>
@@ -723,6 +747,27 @@ export default function InvoiceDetailPage() {
       </div>
 
       {/* NO-PRINT ACTIONS */}
+      {isAdmin && !isLocked && earlierPending.length > 0 && (
+        <div
+          className="no-print"
+          style={{
+            marginTop: '1.5rem',
+            padding: '1rem 1.2rem',
+            borderRadius: 'var(--radius-sm)',
+            background: 'rgba(255, 107, 107, 0.12)',
+            border: '1px solid rgba(255, 107, 107, 0.45)',
+            color: '#ff8787',
+            fontSize: '0.9rem',
+            lineHeight: '1.45'
+          }}
+        >
+          <strong>⛔ Enviament real a VeriFactu bloquejat per protecció de numeració:</strong> hi ha{' '}
+          {earlierPending.length === 1 ? 'una factura anterior pendent' : `${earlierPending.length} factures anteriors pendents`}{' '}
+          d&apos;enviar a l&apos;AEAT (
+          <strong>{earlierPending.map(inv => formatDisplayInvoiceNumber(inv.invoiceNumber, inv.issuerId)).join(', ')}</strong>
+          ). Envia o elimina primer les factures pendents anteriors per evitar salts de numeració.
+        </div>
+      )}
       <div className="no-print no-print-actions" style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
         {invoice.submissionMethod === 'efact' && (
           <button className="btn btn-glass" onClick={handleDownloadFacturaeXML} disabled={isSigning}>

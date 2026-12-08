@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import https from 'https';
 import { adminDb } from '@/lib/firebaseAdmin';
-import { getSpainTodayStr } from '@/lib/firestoreUtils';
+import { getSpainTodayStr, findEarlierPendingInvoices, formatDisplayInvoiceNumber } from '@/lib/firestoreUtils';
 import { computeRegistroAlta } from '@kreyo/verifactu-hash-calculator';
 import { verifySessionOrToken } from '@/lib/serverAuth';
 import { getIssuerCertificate } from '@/lib/certsHelper';
@@ -132,6 +132,19 @@ export async function POST(request) {
     // 3. Obtenir la darrera factura enviada per al mateix emissor (Encadenament) utilitzant l'Admin SDK
     const snapshot = await adminDb.collection('invoices').get();
     const allInvoices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+    // Protecció contra salts de numeració: en producció, impedir enviar si hi ha factures anteriors pendents
+    if (isProduction) {
+      const earlierPending = findEarlierPendingInvoices(allInvoices, invoice);
+      if (earlierPending.length > 0) {
+        const pendingList = earlierPending
+          .map(inv => formatDisplayInvoiceNumber(inv.invoiceNumber, inv.issuerId))
+          .join(', ');
+        return NextResponse.json({
+          error: `No es pot enviar la factura ${formatDisplayInvoiceNumber(invoice.invoiceNumber, invoice.issuerId)} a l'AEAT perquè hi ha factures pendents amb numeració anterior (${pendingList}). Envia o elimina primer les factures pendents anteriors per evitar salts de numeració.`
+        }, { status: 400 });
+      }
+    }
 
     const targetEnv = isProduction ? 'production' : 'test';
     const issuerInvoices = allInvoices.filter(inv => 
