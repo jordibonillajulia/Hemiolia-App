@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../../lib/AuthContext';
-import { getInvoices, deleteInvoice, deleteInvoiceAndRenumber, analyzeInvoiceDeletion, formatDisplayInvoiceNumber, getBillingClients, formatClientName } from '../../../lib/firestoreUtils';
+import { getInvoices, deleteInvoice, deleteInvoiceAndRenumber, analyzeInvoiceDeletion, parseInvoiceSeriesInfo, formatDisplayInvoiceNumber, getBillingClients, formatClientName } from '../../../lib/firestoreUtils';
 import Link from 'next/link';
 import Papa from 'papaparse';
 import { normalizeText } from '../../../lib/utils';
@@ -52,10 +52,41 @@ export default function BillingPage() {
   const [invoices, setInvoices] = useState([]);
   const [clients, setClients] = useState([]);
   
-  // Filtres
+  // Filtres (persistits a sessionStorage per mantenir l'emissor en tornar enrere)
   const [filterClient, setFilterClient] = useState('');
   const [filterInvoiceNumber, setFilterInvoiceNumber] = useState('');
   const [filterIssuer, setFilterIssuer] = useState('Tots');
+  const [filtersRestored, setFiltersRestored] = useState(false);
+  const hasRestoredRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('hemiolia_billing_filters');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.filterClient === 'string') setFilterClient(parsed.filterClient);
+        if (typeof parsed.filterInvoiceNumber === 'string') setFilterInvoiceNumber(parsed.filterInvoiceNumber);
+        if (typeof parsed.filterIssuer === 'string') setFilterIssuer(parsed.filterIssuer);
+      }
+    } catch (e) {
+      console.error('Error restoring billing filters:', e);
+    } finally {
+      hasRestoredRef.current = true;
+      setFiltersRestored(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasRestoredRef.current) return;
+    try {
+      sessionStorage.setItem(
+        'hemiolia_billing_filters',
+        JSON.stringify({ filterClient, filterInvoiceNumber, filterIssuer })
+      );
+    } catch (e) {
+      console.error('Error saving billing filters:', e);
+    }
+  }, [filterClient, filterInvoiceNumber, filterIssuer]);
 
   useEffect(() => {
     if (user) {
@@ -69,7 +100,7 @@ export default function BillingPage() {
   }, [user]);
 
   useEffect(() => {
-    if (highlightId && invoices.length > 0) {
+    if (highlightId && invoices.length > 0 && filtersRestored) {
       setTimeout(() => {
         const el = document.getElementById(`invoice-row-${highlightId}`);
         if (el) {
@@ -77,7 +108,7 @@ export default function BillingPage() {
         }
       }, 300);
     }
-  }, [highlightId, invoices]);
+  }, [highlightId, invoices, filtersRestored]);
 
   // Llista única de clients per al filtre desplegable (combinant els desats i els existents a les factures)
   const dropdownClients = (() => {
@@ -114,11 +145,27 @@ export default function BillingPage() {
       
     return matchClient && matchNumber && matchIssuer;
   }).sort((a, b) => {
-    const d1 = new Date(b.operationDate || b.date).getTime();
-    const d2 = new Date(a.operationDate || a.date).getTime();
-    if (d1 !== d2) return d1 - d2;
-    // Tie-break by invoice number descending
-    return (b.invoiceNumber || '').localeCompare(a.invoiceNumber || '');
+    const infoA = parseInvoiceSeriesInfo(a.invoiceNumber);
+    const infoB = parseInvoiceSeriesInfo(b.invoiceNumber);
+
+    if (infoA && infoB) {
+      // 1. Any descendent (ex: 2027 abans que 2026)
+      const yearDiff = parseInt(infoB.year, 10) - parseInt(infoA.year, 10);
+      if (yearDiff !== 0) return yearDiff;
+
+      // 2. Número seqüencial descendent (ex: 10, 09, 08, 07, 05, 04...)
+      const seqDiff = infoB.seq - infoA.seq;
+      if (seqDiff !== 0) return seqDiff;
+
+      // 3. Desempat: ordinàries/rectificatives i emissor
+      if (infoA.isRectificativa !== infoB.isRectificativa) {
+        return infoA.isRectificativa ? -1 : 1;
+      }
+      const issuerDiff = String(a.issuerId || '').localeCompare(String(b.issuerId || ''));
+      if (issuerDiff !== 0) return issuerDiff;
+    }
+
+    return String(b.invoiceNumber || '').localeCompare(String(a.invoiceNumber || ''), undefined, { numeric: true });
   });
 
   const handleDelete = async (id, invoiceNumber) => {

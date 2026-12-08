@@ -130,6 +130,17 @@ function NewInvoiceForm() {
             }
           }
         });
+      } else {
+        // Si l'usuari tenia un emissor seleccionat al llistat, el preseleccionem a la nova factura
+        try {
+          const saved = sessionStorage.getItem('hemiolia_billing_filters');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.filterIssuer && parsed.filterIssuer !== 'Tots' && ISSUERS.some(i => i.id === parsed.filterIssuer)) {
+              setIssuerId(parsed.filterIssuer);
+            }
+          }
+        } catch (e) {}
       }
     });
   }, [user, editId, searchParams, router]);
@@ -364,6 +375,20 @@ function NewInvoiceForm() {
           await updateBudget(fromBudgetId, { status: 'Acceptat' });
         }
       }
+      // Si hi havia un filtre d'emissor actiu diferent de l'emissor guardat, l'actualitzem perquè la factura es vegi en tornar
+      try {
+        const saved = sessionStorage.getItem('hemiolia_billing_filters');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.filterIssuer && parsed.filterIssuer !== 'Tots' && parsed.filterIssuer !== issuerId) {
+            sessionStorage.setItem(
+              'hemiolia_billing_filters',
+              JSON.stringify({ ...parsed, filterIssuer: issuerId })
+            );
+          }
+        }
+      } catch (e) {}
+
       router.push(targetId ? `/dashboard/billing?highlight=${targetId}` : '/dashboard/billing');
     } catch (err) {
       console.error(err);
